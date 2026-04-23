@@ -151,7 +151,7 @@ class Converter:
             data.append({"field":filedname, "type":typename, "comment":commentname.group(1) if commentname else ""})
         return data
     
-    def mysql2schema(self,sqlstrs):
+    def sql2schema(self,sqlstrs):
         splitTable = re.compile("(?=CREATE\s+(?:\w+)?\s+TABLE)", re.IGNORECASE)
         tblNamePattern = re.compile("CREATE\s+(?:\w+\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS)?\s+([\w.]+)\(", re.S | re.I)
         resdata={}
@@ -176,6 +176,7 @@ class Converter:
         return schemaCopy
     
     def hiveSchema2HiveSql(self, schema, sep='\n',external=True,infoword="",tblCommentMap:dict= {}):
+        "简写hm2hq"
         res = []
         for tblname in schema:
             colInfo = ",".join(
@@ -191,7 +192,7 @@ class Converter:
         """
         return list(zip(tblnamelst,tblCommentlst))
     
-    def hiveInfowordRowFormat(self,hasField=False,hasLine=False,field="\t",line="\n"):
+    def hm2hq_hiveInfowordRowFormat(self,hasField=False,hasLine=False,field="\t",line="\n"):
         infow="ROW FORMAT DELIMITED "
         if hasField:
             infow+=f"FIELDS TERMINATED BY '{field}'"
@@ -199,5 +200,5 @@ class Converter:
             infow +=f"LINES TERMINATED BY '{line}'"
         return infow
     
-    def hiveInfowordSave(self,savetgt="TEXTFILE"):
+    def hm2hq_hiveInfowordSave(self,savetgt="TEXTFILE"):
         return f"STORED AS {savetgt};"
