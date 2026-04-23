@@ -1,21 +1,16 @@
-### 欢迎使用Markdown
+## TableSQLConverter V1.0
 
-##### 新增图片上传功能
 
-现在可以在文章中插入图片！
 
-- 您可以插入外链图片，或上传本地图片到文档中。
-- 可上传的单张图片最大20M，支持PNG、JPG格式。
-- 若有其他疑问，欢迎咨询官网在线客服。
+TableSQLConverter是为了方便将数据库表的基本元信息 以表格形式如excel的批量转换成Mysql建表或HiveSQL的建表语句。也能够根据SQL的 创表语句，提取出基本字段信息形成表格，或者SQL创表语句向Hive创表语句的转换。
 
- 
 
-### Welcome to the Markdown
 
-##### New feature! Insert pictures in your articles now!
 
-You can insert pictures from external links, or upload ones.
 
-The maximum size of the picture to upload is 20M. PNG and JPG are better.
 
-Have any other questions, please contact our official customer service.
+
+
+
+
+
