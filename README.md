@@ -8,6 +8,8 @@
 
 
 
+## 示例
+
 tbl数据间隔符号是”\t“,换行符号是"\n"
 
 ```
@@ -44,13 +46,13 @@ print(mysqlschema)
 """
 ```
 
-schema 结构
+### schema 结构
 
 ```
 {"<tbname>":[{"colname":"","type":"","comment":""},]}
 ```
 
-schema转mysql
+### schema转mysql
 
 ```
 mysqlstr=myCvt.schema2mysql(mysqlschema)
@@ -62,11 +64,7 @@ CREATE TABLE IF NOT EXISTS student(`student_id` bigint comment '学生主键 ID'
 """
 ```
 
-
-
-
-
-schema转hiveschema ，然后转成hivesql
+### schema转hiveschema ，然后转成hivesql
 
 ```
 hiveschema=myCvt.mysqlSchema2hiveSchema(schema=mysqlschema)# 只做了类型转换
@@ -82,9 +80,7 @@ CREATE EXTERNAL TABLE IF NOT EXISTS student(`student_id` bigint comment '学生�
 """
 ```
 
-
-
-schema 转dataxJsonlist
+### schema 转dataxJsonlist
 
 ```
 fieldlst=myCvt.schema2dataxjson(hiveschema,'field','type') 
@@ -101,9 +97,7 @@ print(sqlfields)
 """
 ```
 
-
-
-sql创提取到schema
+### sql创提取到schema
 
 ```
 raw_sqlstr="""CREATE external TABLE IF NOT EXISTS db_business.t_abnormal_enterprises(`id` int comment '自增id',`id_num` varchar(255) comment '备"(用"\'),字段',`area` varchar(255) comment '生产经营地址',`certificates_type` varchar(255) comment '证件种类',`judge_area` varchar(255) comment '认定单位的地址',`judge_date` varchar(255) comment '认定日期',`judge_department` varchar(255) comment '认定单位',`row_update_time` TIMESTAMP comment '数据库行更新时间',`date` date)
