@@ -8,6 +8,14 @@
 
 
 
+
+
+```
+pip install tablesqlconverter
+from tablesqlconverter import Converter
+myCvt=Converter()
+```
+
 ## 示例
 
 tbl数据间隔符号是”\t“,换行符号是"\n"
@@ -35,8 +43,7 @@ student    address    家庭住址   varchar    200    -  NULL
 student    enrollment_date    入学日期   date   -  -  NULL
 student    status 状态 1 = 在读 2 = 毕业 3 = 休学    tinyint    -  NOT NULL   1
 """
-
-from TblSqlConverter import Converter
+from tablesqlconverter import Converter
 myCvt=Converter()
 mysqlschema=myCvt.tblstr2schema(tbl,0,1,3,2,dataNo=1) #第0列是表名，DataNo=1是从第1行开始是主要数据
 print(mysqlschema)
