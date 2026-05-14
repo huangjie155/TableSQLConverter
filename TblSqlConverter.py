@@ -28,6 +28,8 @@ class Converter:
         """
         用_tblstr2Lines的结果分列，并检查列数相等
         """
+        if sep not in arr[0]:
+            raise Exception(str(sep+"分割符不存在字符串中"))
         content=[[ie.strip() for ie in it.split(sep)] for it in arr]
         stat=Counter([len(it) for it in content])
         if len(stat)>1:
@@ -42,13 +44,22 @@ class Converter:
         """
         depth = 0
         pos = 0
+        offquotation = True
+        qmark = ""
         for it in tgtstr:
-            if it == "(":
-                depth += 1
-            elif it == ')':
-                depth -= 1
-                if depth < 0:
-                    break
+            if offquotation: #识别外引号
+                if it == "(":
+                    depth += 1
+                elif it == ')':
+                    depth -= 1
+                    if depth < 0: #create table后部分左括号(后的部分，见示例
+                        break
+                if it == "'" or it == '"':
+                    qmark = it
+                    offquotation = False
+            else:
+                if it == qmark and tgtstr[pos - 1] != '\\':
+                    offquotation = True
             pos += 1
         return tgtstr[0:pos]
     
@@ -114,7 +125,7 @@ class Converter:
             for ia in schema[it]:
                 ib={}
                 for key in keys:
-                    ib[f"{key}"]=f"{ia[key]}"
+                    ib["name" if f"{key}" =="field" else f"{key}"]=f"{ia[key]}"
                 data[it].append(ib)
         return data
 
@@ -130,8 +141,9 @@ class Converter:
     def _m2s_getFieldInfo(self,word):
         """
         mysql2schema的工具
+        结构是 字段类型，字段类型...
         """
-        typelststr = '(?<=\s)(?:TINYINT|SMALLINT|MEDIUMINT|INTEGER|INT|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|VARCHAR|CHAR|TINYTEXT|MEDIUMTEXT|LONGTEXT|TEXT|TINYBLOB|MEDIUMBLOB|LONGBLOB|BLOB|DATETIME|DATE|TIMESTAMP|TIME|YEAR|ENUM|SET|BIT|BOOLEAN|BOOL|JSON|VARBINARY|BINARY)'
+        typelststr = '(?<=\\s)(?:TINYINT|SMALLINT|MEDIUMINT|INTEGER|INT|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|VARCHAR|CHAR|TINYTEXT|MEDIUMTEXT|LONGTEXT|TEXT|TINYBLOB|MEDIUMBLOB|LONGBLOB|BLOB|DATETIME|DATE|TIMESTAMP|TIME|YEAR|ENUM|SET|BIT|BOOLEAN|BOOL|JSON|VARBINARY|BINARY)'
         typeposPattern = re.compile(typelststr, re.I)
         pos = 0
         itemlst = []
@@ -145,15 +157,15 @@ class Converter:
         itemlstb = itemlst[1:]
         data = []
         for i in range(len(itemlstb)):
-            filedname = re.findall("\w+", itemlsta[i].rsplit(",")[-1])[0]
-            typename = re.match("\w+(?:\([\d,]+?\))?", itemlstb[i]).group()
-            commentname = re.search("comment\s+[\"\'](.*)[\"\']", itemlstb[i], re.I | re.S)
+            filedname = re.findall("\\w+", itemlsta[i].rsplit(",")[-1])[0]
+            typename = re.match("\\w+(?:\\([\\d,]+?\\))?", itemlstb[i]).group()
+            commentname = re.search("\\scomment\\s+(?:(?<!\\\\)'(.*?)?(?<!\\\\)'|(?<!\\\\)\"(.*?)?(?<!\\\\)\")", itemlstb[i], re.I | re.S)
             data.append({"field":filedname, "type":typename, "comment":commentname.group(1) if commentname else ""})
         return data
     
     def sql2schema(self,sqlstrs):
-        splitTable = re.compile("(?=CREATE\s+(?:\w+)?\s+TABLE)", re.IGNORECASE)
-        tblNamePattern = re.compile("CREATE\s+(?:\w+\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS)?\s+([\w.]+)\(", re.S | re.I)
+        splitTable = re.compile("(?=CREATE\\s+(?:\\w+)?\\s+TABLE)", re.IGNORECASE)
+        tblNamePattern = re.compile("CREATE\\s+(?:\\w+\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS)?\\s+([\\w.]+)\\(", re.S | re.I)
         resdata={}
         for tbl in splitTable.split(sqlstrs)[1:]:
             tblnamesearch=tblNamePattern.search(tbl)
@@ -165,11 +177,10 @@ class Converter:
     
     def mysqlSchema2hiveSchema(self,schema):
         schemaCopy=copy.deepcopy(schema)
-        pattern = re.compile(f"(\w+)(?:\(|\b)?", flags=re.I)
+        pattern = re.compile(f"(\\w+)(?:\\(|\\b)?", flags=re.I)
         try:
             for it in schema:
                 for ty in schema[it]:
-                    # print(ty)
                     ty['type']=M2HMap[pattern.match(ty["type"]).group(1).upper()] if pattern.match(ty["type"]) else ty["type"].upper()
         except Exception as e:
             raise Exception(e)
