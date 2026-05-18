@@ -2,18 +2,26 @@ import re
 from io import StringIO
 from collections import Counter
 import copy
+import sys
+
+# def handle_exception(exc_type, exc_value, exc_traceback):
+#     print(f"捕获到未处理异常: {exc_value}")
+#     # 记录日志，但不退出
+#
+# sys.excepthook = handle_exception  # 设置全局异常钩子
 
 M2HMap={'TINYINT': 'TINYINT', 'SMALLINT': 'SMALLINT', 'MEDIUMINT': 'INT', 'INT': 'INT', 'INTEGER': 'INT', 'BIGINT': 'BIGINT', 'FLOAT': 'FLOAT', 'DOUBLE': 'DOUBLE', 'DECIMAL': 'DECIMAL', 'NUMERIC': 'DECIMAL', 'CHAR': 'CHAR', 'VARCHAR': 'VARCHAR', 'TEXT': 'STRING', 'TINYTEXT': 'STRING', 'MEDIUMTEXT': 'STRING', 'LONGTEXT': 'STRING', 'BLOB': 'BINARY', 'TINYBLOB': 'BINARY', 'MEDIUMBLOB': 'BINARY', 'LONGBLOB': 'BINARY', 'DATE': 'DATE', 'DATETIME': 'TIMESTAMP', 'TIMESTAMP': 'TIMESTAMP', 'TIME': 'STRING', 'YEAR': 'SMALLINT', 'ENUM': 'STRING', 'SET': 'STRING', 'BIT': 'INT', 'BOOLEAN': 'BOOLEAN', 'BOOL': 'BOOLEAN', 'JSON': 'STRING', 'BINARY': 'BINARY', 'VARBINARY': 'BINARY'}
 
 
 class Converter:
     """
-    effective:
-    1 将复制的字符串表格、mysql字符串、hivesql字符串等转换成schema中间
-    2 schema转换成mysql,dataxjson,字符串表格
-    3 mysql类型转转hive，mysqlSchema2hiveSchema
+    作用:
+    1 将复制或转换的字符串表格、mysql字符串、hivesql字符串等转换成schema中间
+    2 schema转换成mysql,dataxjson,字符串型的表str(table)
+    3 mysql类型转转hive的schema，mysqlSchema2hiveSchema
+    4 hiveschema可转换为table或sql字符串类型
     
-    schema格式
+    schema格式为：
     {"<tbname>":[{"colname":"","type":"","comment":""},]}
       不受顺序限制，增强扩展能力
     """
@@ -40,7 +48,7 @@ class Converter:
     def _m2s_getFisrtParentheses(self,tgtstr):
         """
         mysql2shema第一个括号内的内容
-        sgtstr示例 abc,)()
+        sgtstr输入开始不是完整括号，示例 “abc,)()”
         """
         depth = 0
         pos = 0
@@ -62,38 +70,41 @@ class Converter:
                     offquotation = True
             pos += 1
         return tgtstr[0:pos]
+
     
-    def row2col(self,tblstr):
-        """
-        行存储转列存储
-        """
-        arr=self._colNums(self._tblstr2Lines(tblstr))
-        return zip(*arr)
-    
-    def tblstr2schema(self,tblstr,tblNameNo,fieldNameNo,typeNo,commentNo=None,dbNameNo=None,dataNo=0,sep="\t"):
+    def tblstr2schema(self,tblstr:str,tblNameNo:int,fieldNameNo:int,typeNo:int,commentNo:int=None,dbNameNo:int=None,dataNo:int=0,sep="\t"):
         """
         字符串类型的表格式转json存储格式
         包含表名，可包含数据库名和comment
+        只含：db名，tbl名，字段，类型，说明
         """
         arr=self._colNums(self._tblstr2Lines(tblstr),sep=sep)[dataNo:]
         data={}
         for it in arr:
-            tbname =it[tblNameNo] if dbNameNo is None else f"{it[dbNameNo]}.{it[tblNameNo]}"
+            tbname:str =it[tblNameNo] if dbNameNo is None else f"{it[dbNameNo]}.{it[tblNameNo]}"
             if tbname not in data:
                 data[tbname]=[]
             data[tbname].append({"field":it[fieldNameNo],"type":it[typeNo],"comment":it[commentNo] if commentNo is not None else ""})
         return data
-
-    def tblstr2schema_fillTblname(self,tblstr,tblName,fieldNameNo,typeNo,commentNo=None,dataNo=0,sep="\t"):
+        
+    def tblstr2schema_fillTblname(self,tblstr:str,tblName:str,fieldNameNo:int,typeNo:int,commentNo:int=None,dataNo:int=0,sep="\t"):
         """
-        tblname手动添加
+        tblname手动添加,适合单个表，视情况结合数据库名
         其它同tblstr2schema
+        只含：db名，tbl名，字段，类型，说明
         """
         arr=self._colNums(self._tblstr2Lines(tblstr),sep=sep)[dataNo:]
         data={tblName:[]}
         for it in arr:
             data[tblName].append({"field":it[fieldNameNo],"type":it[typeNo],"comment":it[commentNo] if commentNo is not None else ""})
-        
+        return data
+
+    def row2col(self,tblstr,field_sep="\t"):
+        """
+        行列互转,二维list。
+        """
+        arr=self._colNums(self._tblstr2Lines(tblstr),field_sep)
+        return zip(*arr)
 
     def schema2mysql(self,schema,sep='\n'):
         """
@@ -129,19 +140,23 @@ class Converter:
                 data[it].append(ib)
         return data
 
-    def schema2SingleList(self,schema,key):
+    def schema2SingleList(self,schema,field,tblname=None):
         """
         将json的schema的一个字段抽出一个列表
         """
         data={}
-        for it in schema:
-            data[it]=[ia[f"{key}"] for ia in schema[it]]
+        if tblname is None:
+            for it in schema:
+                data[it]=[ia[f"{field}"] for ia in schema[it]]
+        else:
+                data[tblname]=[it[f"{field}"] for it in schema[tblname]]
         return data
 
     def _m2s_getFieldInfo(self,word):
         """
         mysql2schema的工具
-        结构是 字段类型，字段类型...
+        word结构是 字段类型，字段类型...
+        原理是通过字段类型定位字段位置，是否具有comment处理不同，有comment内容是字符串，存在各种各样字符。
         """
         typelststr = '(?<=\\s)(?:TINYINT|SMALLINT|MEDIUMINT|INTEGER|INT|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|VARCHAR|CHAR|TINYTEXT|MEDIUMTEXT|LONGTEXT|TEXT|TINYBLOB|MEDIUMBLOB|LONGBLOB|BLOB|DATETIME|DATE|TIMESTAMP|TIME|YEAR|ENUM|SET|BIT|BOOLEAN|BOOL|JSON|VARBINARY|BINARY)'
         typeposPattern = re.compile(typelststr, re.I)
@@ -164,6 +179,12 @@ class Converter:
         return data
     
     def sql2schema(self,sqlstrs):
+        """
+        sqlstrs，很多个创表sql在一个字符串中
+        通过前向正则进行分割，注意comment内不能放创表语句
+        正则定位表名部分,并分离字段部分
+        通过_m2s_getFisrtParentheses获取字段名，类型和comment
+        """
         splitTable = re.compile("(?=CREATE\\s+(?:\\w+)?\\s+TABLE)", re.IGNORECASE)
         tblNamePattern = re.compile("CREATE\\s+(?:\\w+\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS)?\\s+([\\w.]+)\\(", re.S | re.I)
         resdata={}
@@ -176,6 +197,10 @@ class Converter:
         return resdata
     
     def mysqlSchema2hiveSchema(self,schema):
+        """
+        mysql与hivesql的主要区别是字段类型不一致
+        通过变量M2HMap进行映射转换
+        """
         schemaCopy=copy.deepcopy(schema)
         pattern = re.compile(f"(\\w+)(?:\\(|\\b)?", flags=re.I)
         try:
@@ -187,23 +212,23 @@ class Converter:
         return schemaCopy
     
     def hiveSchema2HiveSql(self, schema, sep='\n',external=True,infoword="",tblCommentMap:dict= {}):
-        "简写hm2hq"
+        """
+        简写hm2hq
+        infoword
+        """
         res = []
         for tblname in schema:
             colInfo = ",".join(
                 [f"`{it['field']}` {it['type']} comment '{it['comment']}'" for it in schema[tblname]])
             sql = f"CREATE EXTERNAL TABLE IF NOT EXISTS {tblname}({colInfo})" if external else f"CREATE TABLE IF NOT EXISTS {tblname}({colInfo})"
-            sql=sql if not infoword else sql+" "+f"COMMENT '{tblCommentMap.get(tblname)}'" if not tblCommentMap else "" +" "+infoword
+            sql=(sql if not infoword else sql)+" "+(f"COMMENT '{tblCommentMap.get(tblname)}'" if tblCommentMap.get(tblname) else "") +" "+infoword
             res.append(sql)
         return sep.join(res)
     
-    def hm2hq_tblCommentMap(self,tblnamelst,tblCommentlst):
+    def hm2hq_hiveInfowordRowFormat(self,hasField=False,hasLine=False,field="\\t",line="\\n"):
         """
         hiveSchema2HiveSql的参数
         """
-        return list(zip(tblnamelst,tblCommentlst))
-    
-    def hm2hq_hiveInfowordRowFormat(self,hasField=False,hasLine=False,field="\t",line="\n"):
         infow="ROW FORMAT DELIMITED "
         if hasField:
             infow+=f"FIELDS TERMINATED BY '{field}'"
@@ -212,4 +237,19 @@ class Converter:
         return infow
     
     def hm2hq_hiveInfowordSave(self,savetgt="TEXTFILE"):
-        return f"STORED AS {savetgt};"
+        """
+        hiveSchema2HiveSql的参数
+        """
+        return f"STORED AS {savetgt}"
+    
+    def hm2hq_tblCommentMap_lst(self,tblnamelst,tblCommentlst):
+        """
+        hiveSchema2HiveSql的参数
+        """
+        return {k:v for k,v in zip(tblnamelst,tblCommentlst)}
+    
+    def hm2hq_tblCommentMap_tblstr(self,tblstrs,field_sep="\t"):
+        """
+        hiveSchema2HiveSql的参数
+        """
+        return {k:v for k,v in  self.row2col(tblstrs,field_sep)}
